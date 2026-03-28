@@ -1,0 +1,72 @@
+import streamlit as st
+from PIL import Image
+import numpy as np
+
+# --- 1. SETUP & STYLE ---
+st.set_page_config(page_title="Chito-Scan AI", page_icon="🍄")
+st.title("🍄 Chito-Scan: Smart Bandage Diagnostic")
+st.markdown("---")
+
+# --- 2. THE CALIBRATION DATABASE ---
+# Update these RGB values after you do your pH tests!
+# Format: [Red, Green, Blue]
+LAB_DATA = {
+    "Healthy (pH 5)": [160, 100, 180],    # Pinkish Purple
+    "Neutral (pH 7)": [110, 110, 160],   # Muted Blue
+    "Infected (pH 9)": [90, 170, 110]    # Greenish Yellow
+}
+
+# --- 3. SIDEBAR INFO ---
+st.sidebar.header("Project Info")
+st.sidebar.write("Project: Fungal Chitin Scaffold")
+st.sidebar.write("Location: Porto, Portugal 2026")
+st.sidebar.info("This app uses Euclidean Distance algorithms to classify wound pH levels.")
+
+# --- 4. IMAGE UPLOAD ---
+uploaded_file = st.file_uploader("Upload Bandage Photo", type=['jpg', 'jpeg', 'png'])
+
+if uploaded_file:
+    img = Image.open(uploaded_file)
+    st.image(img, caption="Scanning...", use_container_width=True)
+    
+    # Process the center of the image
+    img_array = np.array(img.convert('RGB'))
+    h, w, _ = img_array.shape
+    # Get 40x40 pixel average from the center
+    center_color = img_array[h//2-20:h//2+20, w//2-20:w//2+20].mean(axis=(0,1))
+    
+    # Display detected color
+    st.write(f"**Analyzed RGB Profile:** `{np.round(center_color, 1)}`")
+
+    # --- 5. THE 'GOLD MEDAL' ALGORITHM ---
+    distances = {}
+    for status, lab_rgb in LAB_DATA.items():
+        # Calculate how 'far' the photo color is from our lab samples
+        dist = np.linalg.norm(center_color - np.array(lab_rgb))
+        distances[status] = dist
+    
+    # Find the best match
+    best_match = min(distances, key=distances.get)
+    # Calculate a simple confidence score (shorter distance = higher confidence)
+    confidence = max(0, 100 - (distances[best_match] / 2))
+
+    # --- 6. DISPLAY RESULTS ---
+    st.subheader("Diagnostic Result:")
+    
+    if "Infected" in best_match:
+        st.error(f"🚨 {best_match}")
+        st.progress(confidence/100)
+        st.write(f"Confidence: {confidence:.1f}%")
+        st.warning("Action Required: High alkalinity detected. Possible bacterial colonization.")
+    elif "Neutral" in best_match:
+        st.warning(f"⚠️ {best_match}")
+        st.progress(confidence/100)
+        st.write(f"Confidence: {confidence:.1f}%")
+    else:
+        st.success(f"✅ {best_match}")
+        st.progress(confidence/100)
+        st.write(f"Confidence: {confidence:.1f}%")
+        st.info("Environment is acidic. Healing is progressing normally.")
+
+st.markdown("---")
+st.caption("Disclaimer: This is a research prototype. Consult a doctor for clinical diagnosis.")
